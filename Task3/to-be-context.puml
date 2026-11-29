@@ -1,0 +1,102 @@
+@startuml RetailCoreToBeContext
+title RetailCore TO-BE. Контекст ближайшего этапа\nСплошное — связь сохраняется или этап меняет её поведение. Пунктир — пробел. Новой внешней системы нет.
+
+left to right direction
+skinparam shadowing false
+skinparam wrapWidth 220
+skinparam maxMessageSize 220
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam nodesep 60
+skinparam ranksep 50
+hide <<gap>> stereotype
+
+<style>
+.gap {
+  LineStyle 8-8
+  LineThickness 1
+}
+arrow {
+  FontSize 12
+}
+</style>
+
+actor "Клиент" as Customer
+actor "Оператор\nподдержки" as Support
+actor "Бизнес-\nпользователи" as BusinessUsers
+
+cloud "Маркетплейсы" as Marketplaces
+cloud "Платёжные\nпровайдеры" as PaymentProviders
+cloud "Службы\nдоставки" as DeliveryPartners
+cloud "Внутренние\nBI / отчёты" as BI
+
+cloud "Сервис наличия\nQ-11" as Stock <<gap>>
+cloud "Промо-сервис\nпроцесс или библиотека\nне задано, Q-12" as Promo <<gap>>
+' Узел нарисован снаружи рамки только из-за ограничения схемы.
+' Подпись фиксирует: контур складов не выбран.
+cloud "Склады\nконтур не задан" as Warehouses <<gap>>
+
+rectangle "RetailCore\nближайший этап" as RetailCore
+
+Customer -[hidden]down-> Support
+Support -[hidden]down-> BusinessUsers
+BusinessUsers -[hidden]down-> Marketplaces
+Customer -[hidden]right-> RetailCore
+RetailCore -[hidden]right-> PaymentProviders
+PaymentProviders -[hidden]down-> DeliveryPartners
+DeliveryPartners -[hidden]down-> BI
+
+Customer --> RetailCore : оформление заказа\nбез изменений записи
+Customer --> RetailCore : просмотр статуса:\nабстракция без технического\nсостояния (TP-1, C-7, Q-5)
+
+Support --> RetailCore : где заказ, следующий шаг,\nпричина и исключение (TP-1, TP-2)
+Support --> RetailCore : ручной довод заказа\nбез изменений (X-2, Q-6)
+
+Marketplaces --> RetailCore : заказы\nбез изменений (Q-9)
+
+RetailCore --> PaymentProviders : платёжная сессия\nбез изменений\nпорядок не задан (Q-4, Q-10)
+
+RetailCore --> DeliveryPartners : четыре способа обмена\nбез изменений (Q-13)\nк одному контракту не сводятся
+
+BusinessUsers --> BI : расхождение цифры видно\nканон не выбран (TP-3, Q-1)
+BI --> RetailCore : выборки известного класса\nи явное расхождение\nне отказ от Oracle
+
+RetailCore ..> Stock : синхронный вызов\nна создании заказа\nтолько по словам Андрея
+RetailCore ..> Promo : вызов не во всех сценариях\nпустой ответ → пакет Oracle
+RetailCore ..> Warehouses : интеграции названы,\nспособ не назван
+RetailCore ..> Customer : часть уведомлений асинхронна\nсистема отправки не названа
+
+note left of RetailCore
+Горизонт — ближайший этап.
+Первым меняется показ уже записанного состояния
+и видимость исключения.
+Затем известный класс аналитики уходит
+с операционного чтения.
+Запись обещания, оплата, слот, маршрутизация
+и отказ от Oracle новым участником не становятся.
+Подсистемы — на контейнерной схеме.
+TP-4 новой интеграции не добавляет.
+end note
+
+note bottom of DeliveryPartners
+Не меняется
+Четыре способа остаются.
+Повторы и смена обещанного срока — по-прежнему OBS-6.
+Нового контракта нет (Q-13).
+end note
+
+note bottom of BI
+Не новая система
+Меняется связь известного класса выборок.
+Прочие отчёты не перечислены (Q-1).
+Канон не объявляется. Отказ от Oracle не начат.
+end note
+
+legend bottom
+|= Линия |= Как читать |
+| сплошная | связь AS-IS, которую этап сохраняет, либо поведение связи, которое этап меняет |
+| пунктир | названо, граница или способ не подтверждены. Изменение, которого ещё нет, стрелкой не рисуется |
+| заметка | горизонт этапа. Не новый компонент и не подсистема |
+endlegend
+
+@enduml

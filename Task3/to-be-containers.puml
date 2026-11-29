@@ -1,0 +1,162 @@
+@startuml RetailCoreToBeContainers
+title RetailCore TO-BE. Контейнеры ближайшего этапа\nСплошное — путь без изменения или граница этапа. Пунктир — пробел или изменение, которого ещё нет.
+
+left to right direction
+skinparam shadowing false
+skinparam wrapWidth 190
+skinparam maxMessageSize 170
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam nodesep 25
+skinparam ranksep 28
+skinparam noteFontSize 12
+skinparam package<<col>> {
+  BorderColor transparent
+  BackgroundColor transparent
+  FontColor transparent
+  StereotypeFontColor transparent
+}
+hide <<gap>> stereotype
+hide <<col>> stereotype
+
+<style>
+.gap {
+  LineStyle 8-8
+  LineThickness 1
+}
+arrow {
+  FontSize 12
+}
+</style>
+
+actor "Клиент" as Customer
+actor "Оператор\nподдержки" as Support
+actor "Бизнес-\nпользователи" as BusinessUsers
+
+cloud "Маркетплейсы" as Marketplaces
+cloud "Платёжные\nпровайдеры" as PaymentProviders
+cloud "Службы\nдоставки" as DeliveryPartners
+cloud "Внутренние\nBI / отчёты" as BI
+
+cloud "Сервис наличия\nQ-11" as Stock <<gap>>
+cloud "Промо-сервис\nпроцесс или библиотека\nне задано, Q-12" as Promo <<gap>>
+' Узел нарисован снаружи рамки только из-за ограничения схемы.
+' Подпись фиксирует: контур складов не выбран.
+cloud "Склады\nконтур не задан" as Warehouses <<gap>>
+
+' Три package <<col>> — только колонки раскладки.
+' Границ и подписей у них нет. Архитектурных подсистем они не добавляют.
+rectangle "RetailCore TO-BE\nближайший этап" as RetailCore {
+  package " " <<col>> {
+    component "Интернет-магазин\nи мобильные каналы" as Channels
+    component "Контур чтения статуса\nTP-1, TP-2\nпродукт не назван" as ReadContour
+    component "Admin / Support tools\nручные проверки" as Admin
+  }
+  package " " <<col>> {
+    component "Java-монолит\nзапись заказа\nбез изменений записи" as Monolith
+    component ".NET\nпартнёрские интеграции" as DotNet
+    queue "Async / batch\nпродукт не назван" as Async
+  }
+  package " " <<col>> {
+    database "Oracle\nоперационная БД,\nчасть логики,\nинтеграционный слой" as Oracle
+    component "Python\nаналитические задания" as Python
+    component "Аналитическое чтение\nTP-3\nпродукт не назван" as Analytics
+  }
+}
+
+Customer --> Channels : оформление заказа,\nпросмотр статуса
+Channels --> Monolith : оформление\nбез изменений записи
+Channels --> ReadContour : показ без технического\nстатуса (C-7)\nсловарь не утверждён (Q-5)
+Support --> ReadContour : где заказ, следующий шаг,\nпричина отклонения,\nисключение (TP-1, TP-2)
+Support --> Admin : разбор обращений,\nручные действия
+Admin --> Monolith : ручная проверка\nи корректировка статуса
+Admin --> Oracle : технические атрибуты заказа
+
+Marketplaces --> Monolith : заказы\nветки не унифицируются (Q-9)
+Monolith --> PaymentProviders : синхронная сессия\nво фрагменте — после слота\nобщий порядок не задан (Q-4, Q-10)
+Monolith --> DeliveryPartners : часть партнёров:\nсинхронно при создании
+Async --> DeliveryPartners : часть партнёров:\nпачечная выгрузка
+Async --> DeliveryPartners : часть партнёров:\nсообщения, продукт не назван
+DotNet --> DeliveryPartners : часть партнёров\nчерез .NET
+
+Monolith --> Oracle : заказ, резерв, статусы, пакеты\nINT_ORDER_EXPORT,\nRETRY_DELIVERY_QUEUE\n(таблица, не брокер),\nfallback legacy_promo_pkg
+ReadContour --> Oracle : точечное чтение по заказу,\nне пишет
+DotNet --> Oracle : чтение staging,\nконтракт TP-4 не добавлен
+Monolith --> Async : статусы, выгрузки,\nчасть уведомлений
+
+Python --> Analytics : выборки известного класса
+Python ..> Oracle : прочие чтения,\nперечень не задан (Q-1)
+BI --> Analytics : перенесённые выборки\nи явное расхождение,\nне канон
+BI ..> Oracle : прочие отчёты,\nперечень не задан (Q-1)
+BusinessUsers --> BI : управленческие отчёты,\nрасхождение видно
+
+Monolith ..> Stock : синхронный вызов\nна создании заказа,\nтолько по словам Андрея
+Monolith ..> Promo : вызов не во всех сценариях,\nпустой ответ → пакет Oracle
+Monolith ..> Warehouses : интеграции названы,\nспособ не назван
+Monolith ..> Customer : часть уведомлений асинхронна,\nсистема отправки не названа
+
+note left of ReadContour
+Первый вынос. TP-1, TP-2
+Читает уже записанное точечно по заказу.
+Не пишет. Не источник правды (SH-4).
+Не журнал событий (SH-1).
+Клиенту не отдаёт технический статус.
+Задержку записей не устраняет.
+end note
+
+note top of Monolith
+Рано трогать
+Запись не меняется: цена, fallback промо, слот,
+платёжная сессия, маршруты, писатели статуса,
+INT_ORDER_EXPORT, ветки каналов.
+Новый контур этот путь не оркестрирует.
+C-5, Q-4, Q-10.
+end note
+
+note bottom of Analytics
+Вынос после контура чтения. TP-3
+Только выборки, для которых уже ограничивали окна.
+Расхождение трёх функций помечается.
+Механизм переноса не назван.
+Не канон. Не перенос истории. Не отказ от Oracle.
+Набор цифр и допустимый зазор — Q-1.
+end note
+
+note right of Oracle
+Остаётся
+Операционная запись, пакеты, staging.
+Точечное чтение контура статуса.
+Известный тяжёлый класс сюда больше не приходит.
+Отказ от Oracle не в этом этапе (Q-7).
+end note
+
+note bottom of DotNet
+Без новой роли
+Читает staging. Часть доставки через .NET.
+TP-4 узел не добавляет.
+Контракт — только после отделения сценария
+от обещания цены, оплаты и срока.
+Запись INT_ORDER_EXPORT не переносится (Q-10).
+end note
+
+note left of Admin
+Без изменений
+Ручной перевод, флаги и комментарии остаются (X-2).
+Кто имеет право — не задано (Q-6).
+Контур чтения админку не заменяет.
+end note
+
+note bottom of DeliveryPartners
+Рано трогать
+Четыре способа обмена остаются (Q-13).
+Маршрутизация целиком в этап не входит.
+end note
+
+legend bottom
+|= Линия |= Как читать |
+| сплошная | путь AS-IS, который этап не меняет, либо граница, которую этап вводит |
+| пунктир | пробел, либо изменение, которого ещё нет, пока не закрыт вопрос |
+| заметка | что остаётся, что выносится первым, что рано трогать. Не новый компонент |
+endlegend
+
+@enduml
