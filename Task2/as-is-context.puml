@@ -1,0 +1,119 @@
+@startuml RetailCoreAsIsContext
+title RetailCore AS-IS. Контекст\nСплошное подтверждено. Пунктир назван без границы или способа.
+
+left to right direction
+skinparam shadowing false
+skinparam wrapWidth 220
+skinparam maxMessageSize 220
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+skinparam nodesep 55
+skinparam ranksep 40
+hide <<gap>> stereotype
+
+<style>
+.gap {
+  LineStyle 8-8
+  LineThickness 1
+}
+arrow {
+  FontSize 12
+}
+</style>
+
+actor "Клиент" as Customer
+actor "Оператор\nподдержки" as Support
+actor "Бизнес-\nпользователи" as BusinessUsers
+
+cloud "Маркетплейсы" as Marketplaces
+cloud "Платёжные\nпровайдеры" as PaymentProviders
+cloud "Службы\nдоставки" as DeliveryPartners
+cloud "Внутренние\nBI / отчёты" as BI
+
+cloud "Сервис наличия\nQ-11" as Stock <<gap>>
+cloud "Промо-сервис\nпроцесс или библиотека\nне задано, Q-12" as Promo <<gap>>
+' Узел нарисован снаружи рамки только из-за ограничения схемы.
+' Подпись фиксирует: контур складов не выбран.
+cloud "Склады\nконтур не задан" as Warehouses <<gap>>
+
+rectangle "RetailCore AS-IS" as RetailCore {
+  component "Интернет-магазин\nи мобильные каналы" as Channels
+  component "Java-монолит\nцентральный оркестратор заказа" as Monolith
+  database "Oracle\nоперационная БД,\nчасть логики,\nинтеграционный слой" as Oracle
+  component ".NET\nпартнёрские интеграции" as DotNet
+  component "Python\nаналитические задания" as Python
+  queue "Async / batch\nпродукт не назван" as Async
+  component "Admin / Support tools\nручные проверки" as Admin
+}
+
+Customer --> Channels : оформление заказа,\nпросмотр статуса
+Channels --> Monolith : оформление\nи обновление заказа
+note bottom of Marketplaces
+В монолит: заказы и статусы.
+Свои ветки. Перечень отличий открыт (Q-9).
+end note
+Marketplaces -right-> Monolith : заказы
+
+Monolith --> PaymentProviders : синхронная сессия\nво фрагменте — после слота\nобщий порядок не задан (Q-4, Q-10)\nторможение: оплата не проходит
+
+Monolith --> DeliveryPartners : часть партнёров:\nсинхронно при создании\nнет логистики: срок не обещают
+Async --> DeliveryPartners : часть партнёров:\nпачечная выгрузка
+Async --> DeliveryPartners : часть партнёров:\nсообщения, продукт не назван
+DotNet --> DeliveryPartners : часть партнёров\nчерез .NET
+
+Monolith --> Oracle : заказ, резерв, статусы, пакеты\nINT_ORDER_EXPORT\nRETRY_DELIVERY_QUEUE\n(таблица фрагмента, не брокер)\nfallback legacy_promo_pkg
+DotNet --> Oracle : чтение staging
+Python --> Oracle : прямые выборки\nтяжёлая аналитика\nбьёт по операционной базе
+BI --> Oracle : отчётные запросы
+Monolith --> Async : статусы, выгрузки,\nчасть уведомлений
+
+Support --> Admin : разбор обращений,\nручные действия
+Admin --> Monolith : ручная проверка\nи корректировка статуса
+Admin --> Oracle : технические атрибуты заказа
+BusinessUsers --> BI : управленческие отчёты
+
+Monolith ..> Stock : синхронный вызов\nна создании заказа\nтолько по словам Андрея
+Monolith ..> Promo : вызов не во всех сценариях\nпустой ответ → пакет Oracle
+Monolith ..> Warehouses : интеграции названы,\nспособ не назван
+Monolith ..> Customer : часть уведомлений асинхронна\nсистема отправки не названа
+
+note right of Monolith
+Проблемная зона
+Связность. Статус пишут несколько контуров.
+Ветки каналов. Слабая сквозная корреляция.
+end note
+
+note right of Oracle
+Проблемная зона
+Длинные транзакции, логика в пакетах, staging.
+Объём данных и бессистемный архив.
+Граница транзакции createOrder не показана (Q-10).
+end note
+
+note bottom of DeliveryPartners
+Проблемная зона
+Четыре способа обмена.
+Повторы дают дубли заявок (Q-13).
+Обещанный срок после оформления меняется.
+end note
+
+note bottom of Python
+Проблемная зона
+Нет канонической модели заказа.
+Витрины маркетинга, финансов и операций расходятся.
+end note
+
+note bottom of Admin
+Проблемная зона
+Ручной контур доводит заказ (X-2).
+Кто меняет статус и по какому правилу — не задано (Q-6).
+end note
+
+legend right
+|= Линия |= Как читать |
+| сплошная | подтверждено кодом или речью |
+| пунктир | названо, граница или способ не подтверждены |
+| заметка | проблемная зона, не новый компонент |
+endlegend
+
+@enduml
